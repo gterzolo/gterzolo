@@ -119,6 +119,8 @@ sig["stato_solo_z"] = run_states(False)
 sig["stato_v1"] = run_states(True, entra=lambda z: z < 1.05, esce=lambda z: z > 0.95)
 # variante a isteresi classica: entra con Z < 0,95, esce con Z > 1,05
 sig["stato_v2"] = run_states(True, entra=lambda z: z < 0.95, esce=lambda z: z > 1.05)
+sig["stato_v3"] = run_states(True, entra=lambda z: z < 1.1, esce=lambda z: z > 0.9)
+sig["stato_v4"] = run_states(True, entra=lambda z: z < 0.9, esce=lambda z: z > 1.1)
 # lunedì della settimana successiva alla data del segnale
 sig["esecuzione"] = sig["data"] + pd.to_timedelta(7 - sig["data"].dt.weekday, unit="D")
 
@@ -276,6 +278,8 @@ def write_report(summary, weekly, annual, trades, sig, res):
         "Gli stati calcolati coincidono al 100% con la colonna I del foglio Dati.",
         "V1: torna al 100% Asset 1 con Z < 1,05, esce in XEON con Z > 0,95 (soglie come richieste).",
         "V2: soglie invertite (isteresi): torna al 100% con Z < 0,95, esce con Z > 1,05.",
+        "V3: torna al 100% Asset 1 con Z < 1,1, esce in XEON con Z > 0,9 (soglie come richieste).",
+        "V4: soglie invertite (isteresi): torna al 100% con Z < 0,9, esce con Z > 1,1.",
         "",
         "ASSET 1: BRK-B 10% | EXUS 33% | Emergenti (EEM) 4% | QQQ 40% | Top 7 VUG 10% | Bitcoin 3%",
         "Top 7 VUG = AAPL, MSFT, NVDA, AMZN, GOOGL, META, TSLA equipesati (1,43% ciascuno).",
@@ -343,6 +347,10 @@ res["V1: entra <1,05 esce >0,95"] = backtest(sig["stato_v1"].tolist())
 res["V1 (Mag7→VUG)"] = backtest(sig["stato_v1"].tolist(), mag7_vug=True)
 res["V2: entra <0,95 esce >1,05"] = backtest(sig["stato_v2"].tolist())
 res["V2 (Mag7→VUG)"] = backtest(sig["stato_v2"].tolist(), mag7_vug=True)
+res["V3: entra <1,1 esce >0,9"] = backtest(sig["stato_v3"].tolist())
+res["V3 (Mag7→VUG)"] = backtest(sig["stato_v3"].tolist(), mag7_vug=True)
+res["V4: entra <0,9 esce >1,1"] = backtest(sig["stato_v4"].tolist())
+res["V4 (Mag7→VUG)"] = backtest(sig["stato_v4"].tolist(), mag7_vug=True)
 
 summary = pd.DataFrame([stats(v[0], k) for k, v in res.items()])
 summary["N. uscite"] = [sum(1 for t in v[1] if t[2] == "OUT" and t[1] in ("IN", "IN50%"))

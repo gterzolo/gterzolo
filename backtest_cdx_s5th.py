@@ -150,8 +150,13 @@ def tickers_for(day, mag7_vug=False):
     return w
 
 
-def backtest(states, mag7_vug=False, annual=True):
+def backtest(states, mag7_vug=False, annual=True, short=None):
+    """short=None: in uscita si va in XEON.
+    short="out": quando FUORI si va short −100% Asset 1 (collaterale in XEON);
+                 a METÀ 50% Asset 1 long + 50% XEON.
+    short="full": anche a METÀ la quota non investita è short (+50% long, −50% short)."""
     target = {"IN": 1.0, "IN50%": 0.5, "OUT": 0.0}
+    short_w = {None: {}, "out": {"OUT": 1.0}, "full": {"OUT": 1.0, "IN50%": 0.5}}[short]
     plan = {}  # data esecuzione -> stato
     prev = None
     for d, s in zip(sig["esecuzione"], states):
@@ -159,7 +164,7 @@ def backtest(states, mag7_vug=False, annual=True):
             plan[d] = s
         prev = s
     start = sig["esecuzione"].iloc[0]
-    units, state, nav, trades = {}, None, [], []
+    units, state, nav, trades, cash = {}, None, [], [], 0.0
     last_year = None
     exec_days = sorted(plan)
     pend = list(exec_days)
@@ -174,19 +179,21 @@ def backtest(states, mag7_vug=False, annual=True):
             if new_state is None:
                 new_state = states[0]
             # liquida tutto ai prezzi di apertura disponibili
-            val = sum(u * OP.at[day, t] for t, u in units.items()) if units else 100.0
-            w = {t: x * target[new_state] for t, x in tickers_for(day, mag7_vug).items()}
+            val = sum(u * OP.at[day, t] for t, u in units.items()) + cash if units else 100.0
+            sw = short_w.get(new_state, 0.0)
+            w = {t: x * (target[new_state] - sw) for t, x in tickers_for(day, mag7_vug).items()}
             w["XEON"] = 1 - target[new_state]
+            cash = val * sw  # incasso della vendita allo scoperto (non remunerato)
             units = {}
             for t, x in w.items():
-                if x <= 0:
+                if x == 0:
                     continue
                 units[t] = val * x / OP.at[day, t]
             if do is not None and do != state:
                 trades.append((day, state, do, val))
             state = new_state
             last_year = day.year
-        v = sum(u * CL.at[day, t] for t, u in units.items())
+        v = sum(u * CL.at[day, t] for t, u in units.items()) + cash
         nav.append((day, v, state))
     df = pd.DataFrame(nav, columns=["data", "nav", "stato"]).set_index("data")
     return df, trades
@@ -362,6 +369,8 @@ res["V4 (Mag7→VUG)"] = backtest(sig["stato_v4"].tolist(), mag7_vug=True)
 res["V2 (Top7 storici)"] = backtest(sig["stato_v2"].tolist(), mag7_vug="storico")
 res["B&H Asset 1 (Top7 storici)"] = backtest(["IN"] * len(sig), mag7_vug="storico")
 res["Z+S5TH (Top7 storici)"] = backtest(sig["stato"].tolist(), mag7_vug="storico")
+res["V2 SHORT (fuori = -100%)"] = backtest(sig["stato_v2"].tolist(), mag7_vug="storico", short="out")
+res["V2 SHORT anche a metà"] = backtest(sig["stato_v2"].tolist(), mag7_vug="storico", short="full")
 
 summary = pd.DataFrame([stats(v[0], k) for k, v in res.items()])
 summary["N. uscite"] = [sum(1 for t in v[1] if t[2] == "OUT" and t[1] in ("IN", "IN50%"))

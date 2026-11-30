@@ -123,6 +123,8 @@ sig["stato_solo_z"] = run_states(False)
 sig["stato_v1"] = run_states(True, entra=lambda z: z < 1.05, esce=lambda z: z > 0.95)
 # variante a isteresi classica: entra con Z < 0,95, esce con Z > 1,05
 sig["stato_v2"] = run_states(True, entra=lambda z: z < 0.95, esce=lambda z: z > 1.05)
+# sovrapposta con uguaglianze: esce con Z >= 0,95, rientra con Z <= 1,05
+sig["stato_ov"] = run_states(True, entra=lambda z: z <= 1.05, esce=lambda z: z >= 0.95)
 sig["stato_v3"] = run_states(True, entra=lambda z: z < 1.1, esce=lambda z: z > 0.9)
 sig["stato_v4"] = run_states(True, entra=lambda z: z < 0.9, esce=lambda z: z > 1.1)
 # lunedì della settimana successiva alla data del segnale
@@ -372,6 +374,9 @@ res["Z+S5TH (Top7 storici)"] = backtest(sig["stato"].tolist(), mag7_vug="storico
 res["V1 (Top7 storici)"] = backtest(sig["stato_v1"].tolist(), mag7_vug="storico")
 res["V1 SHORT (fuori = -100%)"] = backtest(sig["stato_v1"].tolist(), mag7_vug="storico", short="out")
 res["V2 SHORT (fuori = -100%)"] = backtest(sig["stato_v2"].tolist(), mag7_vug="storico", short="out")
+res["Soglia 1 SHORT (Top7 storici)"] = backtest(sig["stato"].tolist(), mag7_vug="storico", short="out")
+res["Sovrapposta >=0,95/<=1,05"] = backtest(sig["stato_ov"].tolist(), mag7_vug="storico")
+res["Sovrapposta >=0,95/<=1,05 SHORT"] = backtest(sig["stato_ov"].tolist(), mag7_vug="storico", short="out")
 res["V2 SHORT anche a metà"] = backtest(sig["stato_v2"].tolist(), mag7_vug="storico", short="full")
 
 summary = pd.DataFrame([stats(v[0], k) for k, v in res.items()])

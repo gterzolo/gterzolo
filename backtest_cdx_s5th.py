@@ -33,6 +33,10 @@ XLSX, PXDIR, OUT = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
 OUT.mkdir(parents=True, exist_ok=True)
 
 MAG7 = ["AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "TSLA"]
+# primi 7 titoli di VUG al 31/12 dell'anno precedente (report annuali Vanguard su SEC EDGAR)
+TOP7 = pd.read_csv(Path(__file__).with_name("vug_top7_storici.csv"), index_col="anno_utilizzo")
+TOP7 = {y: [r[f"ticker_{i}"] for i in range(1, 8)] for y, r in TOP7.iterrows()}
+ALL_TOP7 = sorted({t for v in TOP7.values() for t in v})
 ASSET1 = {"BRK": 0.10, "EXUS": 0.33, "EM": 0.04, "QQQ": 0.40, "MAG7": 0.10, "BTC": 0.03}
 
 
@@ -63,7 +67,7 @@ def splice(old, new, start):
 
 
 px = {}
-for t in ["BRK-B", "EFA", "EEM", "QQQ", "VUG", "BTC-USD"] + MAG7:
+for t in sorted(set(["BRK-B", "EFA", "EEM", "QQQ", "VUG", "BTC-USD"] + MAG7 + ALL_TOP7)):
     px[t] = to_eur(yahoo(t))
 px["EXUS"] = splice(px["EFA"], yahoo("EXUS.DE"), yahoo("EXUS.DE").index[0])
 
@@ -127,9 +131,13 @@ sig["esecuzione"] = sig["data"] + pd.to_timedelta(7 - sig["data"].dt.weekday, un
 
 # ---------------------------------------------------------------- motore
 def tickers_for(day, mag7_vug=False):
-    """pesi target per singolo ticker dell'Asset 1 al giorno day"""
+    """pesi target per singolo ticker dell'Asset 1 al giorno day.
+    mag7_vug: False = 7 titoli di oggi, True = ETF VUG, "storico" = top 7 VUG dell'anno"""
     w = {"BRK-B": .10, "EXUS": .33, "EEM": .04, "QQQ": .40}
-    if mag7_vug:
+    if mag7_vug == "storico":
+        for t in TOP7[day.year]:
+            w[t] = w.get(t, 0) + .10 / 7
+    elif mag7_vug:
         w["VUG"] = .10
     else:
         avail = [t for t in MAG7 if px[t].index[0] <= day]
@@ -351,6 +359,9 @@ res["V3: entra <1,1 esce >0,9"] = backtest(sig["stato_v3"].tolist())
 res["V3 (Mag7→VUG)"] = backtest(sig["stato_v3"].tolist(), mag7_vug=True)
 res["V4: entra <0,9 esce >1,1"] = backtest(sig["stato_v4"].tolist())
 res["V4 (Mag7→VUG)"] = backtest(sig["stato_v4"].tolist(), mag7_vug=True)
+res["V2 (Top7 storici)"] = backtest(sig["stato_v2"].tolist(), mag7_vug="storico")
+res["B&H Asset 1 (Top7 storici)"] = backtest(["IN"] * len(sig), mag7_vug="storico")
+res["Z+S5TH (Top7 storici)"] = backtest(sig["stato"].tolist(), mag7_vug="storico")
 
 summary = pd.DataFrame([stats(v[0], k) for k, v in res.items()])
 summary["N. uscite"] = [sum(1 for t in v[1] if t[2] == "OUT" and t[1] in ("IN", "IN50%"))

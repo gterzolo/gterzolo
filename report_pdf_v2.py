@@ -25,9 +25,11 @@ from reportlab.platypus import (Image, KeepTogether, PageBreak, Paragraph, Simpl
 
 OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "output")
 R = pd.read_pickle(OUT / "results.pkl")
-V2, V2V = "V2: entra <0,95 esce >1,05", "V2 (Mag7→VUG)"
-BH, BHV = "Buy & Hold Asset 1", "B&H Asset 1 (Mag7→VUG)"
-XE, ORIG = "Solo XEON", "Z-score + S5TH 50%"
+# versione principale: primi 7 titoli di VUG ricostruiti anno per anno (vug_top7_storici.csv)
+V2, V2V, V2T = "V2 (Top7 storici)", "V2 (Mag7→VUG)", "V2: entra <0,95 esce >1,05"
+BH, BHV, BHT = "B&H Asset 1 (Top7 storici)", "B&H Asset 1 (Mag7→VUG)", "Buy & Hold Asset 1"
+XE, ORIG = "Solo XEON", "Z+S5TH (Top7 storici)"
+TOP7 = pd.read_csv(Path(__file__).with_name("vug_top7_storici.csv"))
 
 # ------------------------------------------------------------ stile
 BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"
@@ -201,7 +203,7 @@ a1 = [["Componente", "Peso", "Strumento usato nel backtest"],
       ["EXUS (mondo ex USA)", "33%", "EXUS dal 03/2024, prima EFA (MSCI EAFE)"],
       ["Mercati emergenti", "4%", "EEM"],
       ["Nasdaq 100", "40%", "QQQ"],
-      ["Primi 7 titoli di VUG", "10%", "AAPL, MSFT, NVDA, AMZN, GOOGL, META, TSLA (1,43% ciascuno)"],
+      ["Primi 7 titoli di VUG", "10%", "I 7 più grandi di VUG a fine anno precedente (pag. 7)"],
       ["Bitcoin", "3%", "BTC dal 17/09/2014, prima QQQ"],
       ["Asset 2: XEON", "—", "XEON dal 01/2008, prima tasso EONIA − 0,10% annuo"]]
 story += [tbl(a1, [W * .3, W * .1, W * .6], align_right_from=9), Spacer(1, 10)]
@@ -223,9 +225,9 @@ story.append(PageBreak())
 
 # Pag 3: tabella confronto + rolling
 story += [P("Confronto con le alternative", "h2")]
-rows = [(V2, "Strategia V2"), (V2V, "Strategia V2 (VUG al posto dei 7 titoli)"),
-        (ORIG, "Versione originale (soglia 1)"),
-        (BH, "Asset 1 sempre investito"), (BHV, "Asset 1 sempre (VUG al posto dei 7)"), (XE, "Solo XEON")]
+rows = [(V2, "Strategia V2"), (V2V, "Strategia V2 con l'ETF VUG"),
+        (V2T, "Strategia V2 con i 7 titoli di oggi"), (ORIG, "Versione originale (soglia 1)"),
+        (BH, "Asset 1 sempre investito"), (BHV, "Asset 1 sempre, con l'ETF VUG"), (XE, "Solo XEON")]
 cmp_ = [["", "CAGR", "Max DD", "Volatilità", "Sharpe", "100 € →", "Uscite"]]
 for k, lab in rows:
     r = summ.loc[k]
@@ -235,9 +237,10 @@ for k, lab in rows:
 t = tbl(cmp_, [W * .36] + [W * .64 / 6] * 6)
 t.setStyle(TableStyle([("FONT", (0, 1), (-1, 1), "DVB", 8.5)]))
 story += [t, Spacer(1, 4),
-          P("Le righe \"VUG al posto dei 7\" sono più realistiche: i 7 titoli di oggi sono stati scelti "
-            "sapendo già che sarebbero diventati i più grandi, e questo gonfia il risultato di circa 2 punti "
-            "l'anno. Sharpe calcolato sul rendimento in eccesso rispetto a XEON.", "small"),
+          P("Strategia V2: ogni anno i 7 titoli sono quelli che erano davvero i più grandi di VUG in quel "
+            "momento. La riga \"7 titoli di oggi\" li tiene fissi dal 2006 (AAPL, MSFT, NVDA, AMZN, GOOGL, "
+            "META, TSLA): è una scelta col senno di poi e serve solo come confronto. "
+            "Sharpe calcolato sul rendimento in eccesso rispetto a XEON.", "small"),
           Spacer(1, 10),
           P("Rendimento annuo su 3 anni (rolling)", "h2"),
           P("Per ogni giorno, il rendimento annuo ottenuto nei 3 anni precedenti."),
@@ -318,7 +321,24 @@ outer.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", 
 story += [outer]
 story.append(PageBreak())
 
-# Pag 7: metodo
+# Pag 7: composizione storica top 7
+story += [P("I primi 7 titoli di VUG anno per anno", "h2"),
+          P("Composizione al 31 dicembre dell'anno precedente, usata per tutto l'anno indicato. "
+            "Fonte: report annuali di Vanguard Index Funds (Growth Index Fund) depositati alla SEC."),
+          Spacer(1, 4)]
+tt = [["Anno"] + [str(i) for i in range(1, 8)]]
+for r in TOP7.itertuples():
+    tt.append([str(r.anno_utilizzo)] + [getattr(r, f"ticker_{i}") for i in range(1, 8)])
+t = tbl(tt, [W * .1] + [W * .9 / 7] * 7, align_right_from=9)
+t.setStyle(TableStyle([("ALIGN", (1, 0), (-1, -1), "CENTER")]))
+story += [t, Spacer(1, 4),
+          P("GE General Electric, PG Procter & Gamble, JNJ Johnson & Johnson, INTC Intel, WMT Walmart, "
+            "CSCO Cisco, PEP PepsiCo, HPQ Hewlett-Packard, PM Philip Morris, ORCL Oracle, SLB Schlumberger, "
+            "KO Coca-Cola, CMCSA Comcast, DIS Disney, HD Home Depot, V Visa, MA Mastercard, AVGO Broadcom, "
+            "META Facebook/Meta, GOOGL Google/Alphabet.", "small")]
+story.append(PageBreak())
+
+# Pag 8: metodo
 story += [P("Come è stato fatto il backtest", "h2")]
 notes = [
     "<b>Periodo.</b> Dal primo Z-score disponibile nel file (01/06/2006, prima operazione il 05/06/2006) "
@@ -333,18 +353,22 @@ notes = [
     "Dividendi reinvestiti.",
     "<b>Costi.</b> Nessuna commissione, nessuno spread, nessuna tassa. Con 56 cambi di posizione in "
     "20 anni l'impatto è contenuto ma reale.",
+    "<b>Primi 7 titoli di VUG.</b> Per ogni anno si usano i 7 titoli più grandi del fondo Vanguard "
+    "Growth Index (VUG) al 31 dicembre precedente, presi dai report annuali ufficiali depositati alla SEC. "
+    "Pesi uguali (1,43% ciascuno), aggiornati al ribilanciamento di inizio anno o al primo rientro.",
     "<b>Sostituti per gli storici mancanti.</b> EXUS → EFA prima del 03/2024; XEON → EONIA BCE "
-    "meno 0,10% annuo prima del 01/2008; Bitcoin → QQQ prima del 17/09/2014; META e TSLA: finché non "
-    "erano quotate, il 10% è diviso sui titoli già disponibili.",
-    "<b>Fonti.</b> Prezzi Yahoo Finance, EONIA dalla Banca Centrale Europea.",
+    "meno 0,10% annuo prima del 01/2008; Bitcoin → QQQ prima del 17/09/2014.",
+    "<b>Fonti.</b> Prezzi Yahoo Finance, EONIA dalla Banca Centrale Europea, composizioni di VUG dai "
+    "report N-CSR di Vanguard Index Funds (SEC EDGAR).",
 ]
 for n in notes:
     story += [P(n), Spacer(1, 5)]
 story += [Spacer(1, 6), P("Limiti da tenere presenti", "h2")]
 lim = [
-    "I 7 titoli di VUG sono quelli di oggi: scelti col senno di poi. Con l'ETF VUG intero il CAGR scende "
-    f"da {pct0(s2['CAGR'])} a {pct0(summ.loc[V2V, 'CAGR'])}.",
-    "Il 3% in Bitcoin pesa molto in alcuni anni (2017: +51,8% di portafoglio).",
+    "Con i 7 titoli di oggi tenuti fissi dal 2006 il CAGR salirebbe a "
+    f"{pct0(summ.loc[V2T, 'CAGR'])}, ma è un risultato non ottenibile: nel 2006 nessuno sapeva quali "
+    "sarebbero stati i vincitori.",
+    f"Il 3% in Bitcoin pesa molto in alcuni anni (2017: {pct(R['annual'].loc[2017, V2])} di portafoglio).",
     "Le soglie 0,95 / 1,05 sono state scelte guardando i risultati passati tra alcune alternative "
     "(1; 1,05/0,95; 1,1/0,9; 0,9/1,1). Le differenze tra le versioni sono piccole, ma il risultato "
     "migliore nel passato non garantisce di esserlo anche in futuro.",

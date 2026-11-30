@@ -369,6 +369,8 @@ res["V4 (Mag7→VUG)"] = backtest(sig["stato_v4"].tolist(), mag7_vug=True)
 res["V2 (Top7 storici)"] = backtest(sig["stato_v2"].tolist(), mag7_vug="storico")
 res["B&H Asset 1 (Top7 storici)"] = backtest(["IN"] * len(sig), mag7_vug="storico")
 res["Z+S5TH (Top7 storici)"] = backtest(sig["stato"].tolist(), mag7_vug="storico")
+res["V1 (Top7 storici)"] = backtest(sig["stato_v1"].tolist(), mag7_vug="storico")
+res["V1 SHORT (fuori = -100%)"] = backtest(sig["stato_v1"].tolist(), mag7_vug="storico", short="out")
 res["V2 SHORT (fuori = -100%)"] = backtest(sig["stato_v2"].tolist(), mag7_vug="storico", short="out")
 res["V2 SHORT anche a metà"] = backtest(sig["stato_v2"].tolist(), mag7_vug="storico", short="full")
 

@@ -262,10 +262,12 @@ molti falsi allarmi, come il 2018: lì la zona neutra della V3 evita diverse usc
 | File | Contenuto |
 |---|---|
 | [`output/Report_Backtest_Completo.pdf`](output/Report_Backtest_Completo.pdf) | report con V1, V2 e V3, ognuna con XEON e con scoperto: grafici, tabelle ed elenco delle operazioni |
-| [`output/Backtest_CDX_S5TH.xlsx`](output/Backtest_CDX_S5TH.xlsx) | tutti i numeri del backtest, comprese le varianti provate |
+| [`output/Backtest_V1_V2_V3.xlsx`](output/Backtest_V1_V2_V3.xlsx) | i numeri delle tre versioni del report: riepilogo, anni, andamento settimanale, operazioni, segnali, 7 titoli di VUG |
+| [`output/Backtest_CDX_S5TH.xlsx`](output/Backtest_CDX_S5TH.xlsx) | archivio di tutte le varianti provate durante lo studio, con i nomi interni |
 | [`vug_top7_storici.csv`](vug_top7_storici.csv) | i primi 7 titoli di VUG anno per anno, dai report Vanguard depositati alla SEC |
 | `backtest_cdx_s5th.py` | programma che esegue il backtest |
 | `report_pdf_completo.py` | programma che crea il PDF |
+| `excel_pulito.py` | programma che crea l'Excel con V1, V2 e V3 |
 
 Per rifare il backtest con dati aggiornati:
 
@@ -273,11 +275,12 @@ Per rifare il backtest con dati aggiornati:
 pip install -r requirements.txt
 python backtest_cdx_s5th.py Analisi_del_VIX_e_CDX.xlsx CARTELLA_PREZZI output
 python report_pdf_completo.py output
+python excel_pulito.py output
 ```
 
 `CARTELLA_PREZZI` deve contenere i prezzi giornalieri scaricati da Yahoo Finance (un file JSON per
 titolo) e il file `eonia.csv` della Banca Centrale Europea.
 
-**Nota sui nomi nel programma.** Nel file Excel e in `backtest_cdx_s5th.py` le versioni hanno ancora i
+**Nota sui nomi nel programma.** Nell'Excel di archivio e in `backtest_cdx_s5th.py` le versioni hanno ancora i
 nomi interni usati durante le prove: la V1 è "Z+S5TH (Top7 storici)", la V2 è "Sovrapposta
 >=0,95/<=1,05" e la V3 è "V2 (Top7 storici)".

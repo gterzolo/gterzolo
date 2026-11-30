@@ -226,7 +226,7 @@ story.append(PageBreak())
 # Pag 3: tabella confronto + rolling
 story += [P("Confronto con le alternative", "h2")]
 rows = [(V2, "Strategia V2"), (V2V, "Strategia V2 con l'ETF VUG"),
-        (V2T, "Strategia V2 con i 7 titoli di oggi"), (ORIG, "Versione originale (soglia 1)"),
+        (ORIG, "Versione originale (soglia 1)"),
         (BH, "Asset 1 sempre investito"), (BHV, "Asset 1 sempre, con l'ETF VUG"), (XE, "Solo XEON")]
 cmp_ = [["", "CAGR", "Max DD", "Volatilità", "Sharpe", "100 € →", "Uscite"]]
 for k, lab in rows:
@@ -237,9 +237,8 @@ for k, lab in rows:
 t = tbl(cmp_, [W * .36] + [W * .64 / 6] * 6)
 t.setStyle(TableStyle([("FONT", (0, 1), (-1, 1), "DVB", 8.5)]))
 story += [t, Spacer(1, 4),
-          P("Strategia V2: ogni anno i 7 titoli sono quelli che erano davvero i più grandi di VUG in quel "
-            "momento. La riga \"7 titoli di oggi\" li tiene fissi dal 2006 (AAPL, MSFT, NVDA, AMZN, GOOGL, "
-            "META, TSLA): è una scelta col senno di poi e serve solo come confronto. "
+          P("In tutte le righe i 7 titoli di VUG sono, anno per anno, quelli che erano davvero i più grandi "
+            "in quel momento (elenco a pag. 7). \"Con l'ETF VUG\" usa l'intero ETF al posto dei 7 titoli. "
             "Sharpe calcolato sul rendimento in eccesso rispetto a XEON.", "small"),
           Spacer(1, 10),
           P("Rendimento annuo su 3 anni (rolling)", "h2"),
@@ -365,9 +364,8 @@ for n in notes:
     story += [P(n), Spacer(1, 5)]
 story += [Spacer(1, 6), P("Limiti da tenere presenti", "h2")]
 lim = [
-    "Con i 7 titoli di oggi tenuti fissi dal 2006 il CAGR salirebbe a "
-    f"{pct0(summ.loc[V2T, 'CAGR'])}, ma è un risultato non ottenibile: nel 2006 nessuno sapeva quali "
-    "sarebbero stati i vincitori.",
+    "I 7 titoli di VUG pesano in modo uguale (1,43% ciascuno), non in proporzione alla loro dimensione. "
+    f"Usando l'intero ETF VUG il CAGR sarebbe {pct0(summ.loc[V2V, 'CAGR'])} invece di {pct0(s2['CAGR'])}.",
     f"Il 3% in Bitcoin pesa molto in alcuni anni (2017: {pct(R['annual'].loc[2017, V2])} di portafoglio).",
     "Le soglie 0,95 / 1,05 sono state scelte guardando i risultati passati tra alcune alternative "
     "(1; 1,05/0,95; 1,1/0,9; 0,9/1,1). Le differenze tra le versioni sono piccole, ma il risultato "

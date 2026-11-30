@@ -383,5 +383,7 @@ trades["Da"] = trades["Da"].fillna("—")
 
 write_report(summary, weekly, annual, trades, sig, res)
 pd.to_pickle({"summary": summary, "weekly": weekly, "annual": annual, "trades": trades,
-              "signals": sig, "daily": pd.DataFrame({k: v[0]["nav"] for k, v in res.items()})},
+              "signals": sig, "daily": pd.DataFrame({k: v[0]["nav"] for k, v in res.items()}),
+              "states": pd.DataFrame({k: v[0]["stato"] for k, v in res.items()}),
+              "all_trades": {k: v[1] for k, v in res.items()}},
              OUT / "results.pkl")

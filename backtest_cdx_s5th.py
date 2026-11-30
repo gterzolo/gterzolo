@@ -98,13 +98,15 @@ for r in wb.iter_rows(min_row=4, values_only=True):
 sig = pd.DataFrame(rows)
 
 
-def run_states(use_s5th=True):
+def run_states(use_s5th=True, entra=lambda z: z <= 1, esce=lambda z: z > 1):
+    """entra(z): condizione per tornare al 100% Asset 1 (da XEON o da 50/50);
+    esce(z): condizione per passare da Asset 1 a XEON."""
     st, out = None, []
     for z, buy in zip(sig["z"], sig["s5th_buy"]):
-        if z <= 1:
+        if st in (None, "IN"):
+            st = "OUT" if esce(z) else "IN"
+        elif entra(z):
             st = "IN"
-        elif st in (None, "IN"):
-            st = "OUT"
         elif st == "OUT" and buy and use_s5th:
             st = "IN50%"
         out.append(st)
@@ -113,6 +115,10 @@ def run_states(use_s5th=True):
 
 sig["stato"] = run_states(True)
 sig["stato_solo_z"] = run_states(False)
+# variante richiesta: entra con Z < 1,05, esce con Z > 0,95 (alla lettera)
+sig["stato_v1"] = run_states(True, entra=lambda z: z < 1.05, esce=lambda z: z > 0.95)
+# variante a isteresi classica: entra con Z < 0,95, esce con Z > 1,05
+sig["stato_v2"] = run_states(True, entra=lambda z: z < 0.95, esce=lambda z: z > 1.05)
 # lunedì della settimana successiva alla data del segnale
 sig["esecuzione"] = sig["data"] + pd.to_timedelta(7 - sig["data"].dt.weekday, unit="D")
 
@@ -268,6 +274,8 @@ def write_report(summary, weekly, annual, trades, sig, res):
         "Z-score <= 1 -> 100% Asset 1;  Z-score > 1 -> 100% XEON.",
         "Se in XEON e S5TH < 20 -> 50% Asset 1 / 50% XEON; al ritorno di Z-score <= 1 -> 100% Asset 1.",
         "Gli stati calcolati coincidono al 100% con la colonna I del foglio Dati.",
+        "V1: torna al 100% Asset 1 con Z < 1,05, esce in XEON con Z > 0,95 (soglie come richieste).",
+        "V2: soglie invertite (isteresi): torna al 100% con Z < 0,95, esce con Z > 1,05.",
         "",
         "ASSET 1: BRK-B 10% | EXUS 33% | Emergenti (EEM) 4% | QQQ 40% | Top 7 VUG 10% | Bitcoin 3%",
         "Top 7 VUG = AAPL, MSFT, NVDA, AMZN, GOOGL, META, TSLA equipesati (1,43% ciascuno).",
@@ -331,10 +339,15 @@ res["Buy & Hold Asset 1"] = backtest(["IN"] * len(sig))
 res["Solo XEON"] = backtest(["OUT"] * len(sig), annual=False)
 res["Z+S5TH (Mag7→VUG)"] = backtest(sig["stato"].tolist(), mag7_vug=True)
 res["B&H Asset 1 (Mag7→VUG)"] = backtest(["IN"] * len(sig), mag7_vug=True)
+res["V1: entra <1,05 esce >0,95"] = backtest(sig["stato_v1"].tolist())
+res["V1 (Mag7→VUG)"] = backtest(sig["stato_v1"].tolist(), mag7_vug=True)
+res["V2: entra <0,95 esce >1,05"] = backtest(sig["stato_v2"].tolist())
+res["V2 (Mag7→VUG)"] = backtest(sig["stato_v2"].tolist(), mag7_vug=True)
 
 summary = pd.DataFrame([stats(v[0], k) for k, v in res.items()])
 summary["N. uscite"] = [sum(1 for t in v[1] if t[2] == "OUT" and t[1] in ("IN", "IN50%"))
                         for v in res.values()]
+summary["N. cambi di posizione"] = [sum(1 for t in v[1] if t[1] is not None) for v in res.values()]
 summary["% tempo in Asset 1 (equiv.)"] = [
     v[0]["stato"].map({"IN": 1, "IN50%": .5, "OUT": 0}).mean() for v in res.values()]
 

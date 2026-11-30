@@ -1,7 +1,8 @@
 """
 Report PDF della strategia V2 (rientro Z < 0,95, uscita Z > 1,05, S5TH 50%).
 Legge output/results.pkl prodotto da backtest_cdx_s5th.py.
-Uso: python report_pdf_v2.py [OUT_DIR]
+Uso: python report_pdf_v2.py [OUT_DIR] [short]
+  con "short" crea il report della variante con vendita allo scoperto quando si è fuori.
 """
 import sys
 from pathlib import Path
@@ -29,6 +30,15 @@ R = pd.read_pickle(OUT / "results.pkl")
 V2, V2V, V2T = "V2 (Top7 storici)", "V2 (Mag7→VUG)", "V2: entra <0,95 esce >1,05"
 BH, BHV, BHT = "B&H Asset 1 (Top7 storici)", "B&H Asset 1 (Mag7→VUG)", "Buy & Hold Asset 1"
 XE, ORIG = "Solo XEON", "Z+S5TH (Top7 storici)"
+SHORT = len(sys.argv) > 2 and sys.argv[2] == "short"
+V2X = V2  # V2 con XEON
+if SHORT:
+    V2, V2S2 = "V2 SHORT (fuori = -100%)", "V2 SHORT anche a metà"
+    V2V = V2X  # colonna di confronto: la stessa strategia con XEON
+NOME = "V2 con vendita allo scoperto" if SHORT else "V2"
+PDF = "Report_Backtest_V2_Scoperto.pdf" if SHORT else "Report_Backtest_V2.pdf"
+PG7 = 8 if SHORT else 7
+LAB_OUT = "Allo scoperto (−100%)" if SHORT else "In XEON"
 TOP7 = pd.read_csv(Path(__file__).with_name("vug_top7_storici.csv"))
 
 # ------------------------------------------------------------ stile
@@ -102,11 +112,14 @@ def save(fig, name):
 fig, (a1, a2) = plt.subplots(2, 1, figsize=(7.4, 6.4), sharex=True,
                              gridspec_kw={"height_ratios": [2.4, 1]})
 st = states[V2].dropna()
-for lvl, col, lab in (("OUT", "#f6d5d2", "In XEON"), ("IN50%", "#fdebc2", "50% Asset 1")):
+for lvl, col, lab in (("OUT", "#f6d5d2", LAB_OUT), ("IN50%", "#fdebc2", "50% Asset 1")):
     a1.fill_between(st.index, 0, 1, where=(st == lvl).values, transform=a1.get_xaxis_transform(),
                     color=col, lw=0, label=lab)
-for k, c, lab, lw in ((BH, ORANGE, "Asset 1 sempre investito", 1.1), (XE, AQUA, "Solo XEON", 1.1),
-                      (V2, BLUE, "Strategia V2", 1.8)):
+lines = [(BH, ORANGE, "Asset 1 sempre investito", 1.1), (XE, AQUA, "Solo XEON", 1.1)]
+if SHORT:
+    lines.append((V2X, "#8c8c8c", "Strategia V2 con XEON", 1.1))
+lines.append((V2, BLUE, "Strategia " + NOME, 1.8))
+for k, c, lab, lw in lines:
     s = daily[k].dropna()
     a1.plot(s.index, s, color=c, lw=lw, label=lab)
     a2.plot(s.index, s / s.cummax() - 1, color=c, lw=lw if k == V2 else .9)
@@ -117,7 +130,7 @@ a1.yaxis.set_major_formatter(mt.FuncFormatter(lambda v, _: num(v, 0)))
 a1.yaxis.set_minor_formatter(mt.NullFormatter())
 a1.set_ylabel("Valore (100 € iniziali, scala log)")
 h, l = a1.get_legend_handles_labels()
-order = [4, 2, 3, 0, 1]
+order = list(range(len(h) - 1, 1, -1)) + [0, 1]  # linee (dalla principale), poi le bande
 a1.legend([h[i] for i in order], [l[i] for i in order], loc="upper left", fontsize=8)
 a2.yaxis.set_major_formatter(mt.PercentFormatter(1, decimals=0))
 a2.set_ylabel("Drawdown")
@@ -125,35 +138,38 @@ a2.axhline(0, color=INK2, lw=.6)
 save(fig, "equity")
 
 # 2. rendimenti annuali
-ann = R["annual"][[V2, BH]]
+bars = [(V2, BLUE, "Strategia " + NOME)] + ([(V2X, "#8c8c8c", "V2 con XEON")] if SHORT else []) \
+    + [(BH, ORANGE, "Asset 1 sempre investito")]
+ann = R["annual"][[k for k, _, _ in bars]]
 fig, ax = plt.subplots(figsize=(7.4, 3.0))
 x = np.arange(len(ann))
-ax.bar(x - .2, ann[V2], .38, color=BLUE, label="Strategia V2")
-ax.bar(x + .2, ann[BH], .38, color=ORANGE, label="Asset 1 sempre investito")
+bw = .8 / len(bars)
+for j, (k, c, lab) in enumerate(bars):
+    ax.bar(x - .4 + bw * (j + .5), ann[k], bw * .95, color=c, label=lab)
 ax.set_xticks(x, ann.index, rotation=90)
 ax.yaxis.set_major_formatter(mt.PercentFormatter(1, decimals=0))
 ax.axhline(0, color=INK2, lw=.6)
-ax.set_ylim(top=ann.values.max() * 1.15)
+ax.set_ylim(top=ann.values.max() * 1.3)
 ax.grid(axis="x", visible=False)
-ax.legend(loc="upper left", fontsize=8, ncol=2)
+ax.legend(loc="upper left", fontsize=8, ncol=3)
 save(fig, "annual")
 
 # 3. rendimenti rolling 3 anni
 fig, ax = plt.subplots(figsize=(7.4, 2.6))
-for k, c, lab in ((BH, ORANGE, "Asset 1 sempre investito"), (V2, BLUE, "Strategia V2")):
+for k, c, lab, _ in [l_ for l_ in lines if l_[0] != XE]:
     s = daily[k].dropna()
     roll = (s / s.shift(756)) ** (1 / 3) - 1
     ax.plot(roll.index, roll, color=c, lw=1.6 if k == V2 else 1.1, label=lab)
 ax.axhline(0, color=INK2, lw=.6)
 ax.yaxis.set_major_formatter(mt.PercentFormatter(1, decimals=0))
 ax.set_ylabel("CAGR su 3 anni")
-ax.legend(loc="upper left", fontsize=8, ncol=2)
+ax.legend(loc="upper left", fontsize=8, ncol=3)
 save(fig, "rolling")
 
 # ------------------------------------------------------------ PDF
-doc = SimpleDocTemplate(str(OUT / "Report_Backtest_V2.pdf"), pagesize=A4,
+doc = SimpleDocTemplate(str(OUT / PDF), pagesize=A4,
                         leftMargin=16 * mm, rightMargin=16 * mm, topMargin=15 * mm,
-                        bottomMargin=15 * mm, title="Backtest strategia CDX Z-score + S5TH — V2")
+                        bottomMargin=15 * mm, title="Backtest strategia CDX Z-score + S5TH — " + NOME)
 W = A4[0] - 32 * mm
 
 
@@ -161,7 +177,7 @@ def footer(c, d):
     c.saveState()
     c.setFont("DV", 7)
     c.setFillColor(colors.HexColor(INK2))
-    c.drawString(16 * mm, 9 * mm, "Backtest CDX Z-score + S5TH — Versione V2 · dati al "
+    c.drawString(16 * mm, 9 * mm, "Backtest CDX Z-score + S5TH — Versione " + NOME + " · dati al "
                  + it_date(end) + " · simulazione storica, non è una consulenza")
     c.drawRightString(A4[0] - 16 * mm, 9 * mm, f"Pag. {d.page}")
     c.restoreState()
@@ -169,7 +185,7 @@ def footer(c, d):
 
 story = []
 story += [P("Backtest strategia CDX Z-score + S5TH", "h1"),
-          P(f"Versione V2 · dal {it_date(start)} al {it_date(end)} · valori in euro", "sub"),
+          P(f"Versione {NOME} · dal {it_date(start)} al {it_date(end)} · valori in euro", "sub"),
           Spacer(1, 8)]
 
 # KPI
@@ -190,11 +206,19 @@ story += [P("Regole", "h2"),
           P("Ogni settimana si guarda lo Z-score del CDX (foglio Dati, colonna P) e il flag S5TH "
             "(colonna J). L'operazione si esegue all'apertura del <b>lunedì della settimana successiva</b>."),
           Spacer(1, 4)]
-rules = [["Situazione", "Condizione", "Azione"],
-         ["Investito in Asset 1", "Z-score > 1,05", "Vendo tutto, 100% XEON"],
-         ["In XEON", "S5TH < 20", "Compro 50% Asset 1, 50% resta in XEON"],
-         ["In XEON o al 50%", "Z-score < 0,95", "Torno al 100% Asset 1"],
-         ["Qualsiasi", "Z-score tra 0,95 e 1,05", "Nessuna operazione"]]
+if SHORT:
+    rules = [["Situazione", "Condizione", "Azione"],
+             ["Investito in Asset 1", "Z-score > 1,05", P("Vendo tutto e vado <b>allo scoperto −100%</b> "
+                                                          "sull'Asset 1; il capitale resta in XEON a garanzia")],
+             ["Allo scoperto", "S5TH < 20", "Chiudo lo scoperto: 50% Asset 1, 50% XEON"],
+             ["Allo scoperto o al 50%", "Z-score < 0,95", "Chiudo lo scoperto, torno al 100% Asset 1"],
+             ["Qualsiasi", "Z-score tra 0,95 e 1,05", "Nessuna operazione"]]
+else:
+    rules = [["Situazione", "Condizione", "Azione"],
+             ["Investito in Asset 1", "Z-score > 1,05", "Vendo tutto, 100% XEON"],
+             ["In XEON", "S5TH < 20", "Compro 50% Asset 1, 50% resta in XEON"],
+             ["In XEON o al 50%", "Z-score < 0,95", "Torno al 100% Asset 1"],
+             ["Qualsiasi", "Z-score tra 0,95 e 1,05", "Nessuna operazione"]]
 story += [tbl(rules, [W * .28, W * .3, W * .42], align_right_from=9), Spacer(1, 10)]
 
 story += [P("Asset 1", "h2")]
@@ -203,13 +227,15 @@ a1 = [["Componente", "Peso", "Strumento usato nel backtest"],
       ["EXUS (mondo ex USA)", "33%", "EXUS dal 03/2024, prima EFA (MSCI EAFE)"],
       ["Mercati emergenti", "4%", "EEM"],
       ["Nasdaq 100", "40%", "QQQ"],
-      ["Primi 7 titoli di VUG", "10%", "I 7 più grandi di VUG a fine anno precedente (pag. 7)"],
+      ["Primi 7 titoli di VUG", "10%", "I 7 più grandi di VUG a fine anno precedente (pag. " + str(PG7) + ")"],
       ["Bitcoin", "3%", "BTC dal 17/09/2014, prima QQQ"],
-      ["Asset 2: XEON", "—", "XEON dal 01/2008, prima tasso EONIA − 0,10% annuo"]]
+      ["Asset 2: XEON" + (" (garanzia)" if SHORT else ""), "—",
+       "XEON dal 01/2008, prima tasso EONIA − 0,10% annuo"]]
 story += [tbl(a1, [W * .3, W * .1, W * .6], align_right_from=9), Spacer(1, 10)]
 
 last = sig.iloc[-1]
-pos = {"OUT": "100% XEON", "IN": "100% Asset 1", "IN50%": "50% Asset 1 / 50% XEON"}[last["stato_v2"]]
+pos = {"OUT": "allo scoperto −100% sull'Asset 1, capitale in XEON" if SHORT else "100% XEON",
+       "IN": "100% Asset 1", "IN50%": "50% Asset 1 / 50% XEON"}[last["stato_v2"]]
 story += [P("Situazione attuale", "h2"),
           P(f"Ultimo dato: {it_date(last['data'])}, Z-score {num(last['z'])}. "
             f"Posizione: <b>{pos}</b>. Si tornerà al 100% Asset 1 quando lo Z-score scenderà sotto 0,95, "
@@ -218,16 +244,21 @@ story.append(PageBreak())
 
 # Pag 2: grafico
 story += [P("Andamento del capitale e perdite dai massimi", "h2"),
-          P("100 € investiti all'inizio. In rosso i periodi in XEON, in giallo quelli al 50%. "
+          P(f"100 € investiti all'inizio. In rosso i periodi {'allo scoperto' if SHORT else 'in XEON'}, "
+            "in giallo quelli al 50%. "
             "Il grafico in basso mostra di quanto il portafoglio era sotto il suo massimo precedente."),
           Spacer(1, 4), Image(str(img["equity"]), W, W * 6.4 / 7.4 * 0.98)]
 story.append(PageBreak())
 
 # Pag 3: tabella confronto + rolling
 story += [P("Confronto con le alternative", "h2")]
-rows = [(V2, "Strategia V2"), (V2V, "Strategia V2 con l'ETF VUG"),
-        (ORIG, "Versione originale (soglia 1)"),
-        (BH, "Asset 1 sempre investito"), (BHV, "Asset 1 sempre, con l'ETF VUG"), (XE, "Solo XEON")]
+if SHORT:
+    rows = [(V2, "Strategia V2 allo scoperto"), (V2S2, "Scoperto anche quando al 50%"),
+            (V2X, "Strategia V2 con XEON"), (BH, "Asset 1 sempre investito"), (XE, "Solo XEON")]
+else:
+    rows = [(V2, "Strategia V2"), (V2V, "Strategia V2 con l'ETF VUG"),
+            (ORIG, "Versione originale (soglia 1)"),
+            (BH, "Asset 1 sempre investito"), (BHV, "Asset 1 sempre, con l'ETF VUG"), (XE, "Solo XEON")]
 cmp_ = [["", "CAGR", "Max DD", "Volatilità", "Sharpe", "100 € →", "Uscite"]]
 for k, lab in rows:
     r = summ.loc[k]
@@ -237,9 +268,12 @@ for k, lab in rows:
 t = tbl(cmp_, [W * .36] + [W * .64 / 6] * 6)
 t.setStyle(TableStyle([("FONT", (0, 1), (-1, 1), "DVB", 8.5)]))
 story += [t, Spacer(1, 4),
-          P("In tutte le righe i 7 titoli di VUG sono, anno per anno, quelli che erano davvero i più grandi "
-            "in quel momento (elenco a pag. 7). \"Con l'ETF VUG\" usa l'intero ETF al posto dei 7 titoli. "
-            "Sharpe calcolato sul rendimento in eccesso rispetto a XEON.", "small"),
+          P(("\"Scoperto anche quando al 50%\": quando l'S5TH scende sotto 20 la metà non investita resta "
+             "allo scoperto invece di andare in XEON. " if SHORT else
+             "\"Con l'ETF VUG\" usa l'intero ETF al posto dei 7 titoli. ")
+            + "In tutte le righe i 7 titoli di VUG sono, anno per anno, quelli che erano davvero i più grandi "
+            "in quel momento (elenco a pag. " + str(PG7) + "). Sharpe calcolato sul rendimento in eccesso rispetto a XEON.",
+            "small"),
           Spacer(1, 10),
           P("Rendimento annuo su 3 anni (rolling)", "h2"),
           P("Per ogni giorno, il rendimento annuo ottenuto nei 3 anni precedenti."),
@@ -252,25 +286,28 @@ story += [P("Rendimenti anno per anno", "h2"), Image(str(img["annual"]), W, W * 
 ann_all = R["annual"][[V2, V2V, BH]]
 dd_y = {k: daily[k].dropna().groupby(daily[k].dropna().index.year).apply(
     lambda s: (s / s.cummax() - 1).min()) for k in (V2, BH)}
-expo = states[V2].dropna().map({"IN": 1, "IN50%": .5, "OUT": 0}).groupby(
+expo = states[V2].dropna().map({"IN": 1, "IN50%": .5, "OUT": -1 if SHORT else 0}).groupby(
     states[V2].dropna().index.year).mean()
-yt = [["Anno", "V2", "V2 VUG", "Asset 1", "V2 − Asset 1", "DD V2", "DD Asset 1", "% investito"]]
+yt = [["Anno", "V2 scoperto" if SHORT else "V2", "V2 XEON" if SHORT else "V2 VUG", "Asset 1",
+       "V2 − Asset 1", "DD V2", "DD Asset 1", "Esposizione" if SHORT else "% investito"]]
 for y, r in ann_all.iterrows():
     yt.append([str(y) + ("*" if y in (ann_all.index[0], ann_all.index[-1]) else ""),
                pct(r[V2]), pct(r[V2V]), pct(r[BH]), pct(r[V2] - r[BH]),
-               pct0(dd_y[V2][y]), pct0(dd_y[BH][y]), pct0(expo[y], 0)])
+               pct0(dd_y[V2][y]), pct0(dd_y[BH][y]), pct(expo[y], 0) if SHORT else pct0(expo[y], 0)])
 t = tbl(yt, [W * .09] + [W * .13] * 7, font=7.8)
 sty = []
 for i, (y, r) in enumerate(ann_all.iterrows(), 1):
     d = r[V2] - r[BH]
     sty.append(("TEXTCOLOR", (4, i), (4, i), colors.HexColor("#1a7f37" if d > 0 else "#c62828")))
 t.setStyle(TableStyle(sty))
-story += [t, P("* 2006 parziale (dal 05/06), 2026 fino al 27/11. \"% investito\" = quota media "
-               "dell'anno in Asset 1 (50% conta metà).", "small")]
+story += [t, P("* 2006 parziale (dal 05/06), 2026 fino al 27/11. " + (
+    "\"Esposizione\" = esposizione media dell'anno all'Asset 1 (+100% investito, +50% a metà, "
+    "−100% allo scoperto)." if SHORT else
+    "\"% investito\" = quota media dell'anno in Asset 1 (50% conta metà)."), "small")]
 story.append(PageBreak())
 
 # Pag 5: mappa mensile
-story += [P("Rendimenti mensili della strategia V2", "h2"),
+story += [P("Rendimenti mensili della strategia " + NOME, "h2"),
           P("Verde = mese positivo, rosso = negativo; più intenso il colore, più grande il movimento.")]
 m = nav.resample("ME").last()
 m = pd.concat([pd.Series([nav.iloc[0]], index=[nav.index[0]]), m]).pct_change().dropna()
@@ -300,7 +337,7 @@ story.append(PageBreak())
 
 # Pag 6: operazioni
 tr = pd.DataFrame(R["all_trades"][V2], columns=["d", "da", "a", "v"]).dropna(subset=["da"])
-lab = {"IN": "100% Asset 1", "OUT": "100% XEON", "IN50%": "50% / 50%"}
+lab = {"IN": "100% Asset 1", "OUT": "Scoperto" if SHORT else "100% XEON", "IN50%": "50% / 50%"}
 sig_by_exec = sig.set_index("esecuzione")
 rows_t = []
 for i, r in enumerate(tr.itertuples(), 1):
@@ -319,6 +356,36 @@ outer = Table([[tl, trt]], colWidths=[W / 2, W / 2])
 outer.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0)]))
 story += [outer]
 story.append(PageBreak())
+
+# Pag extra (solo scoperto): risultato di ogni periodo fuori
+if SHORT:
+    o = states[V2].dropna() == "OUT"
+    grp = (o != o.shift()).cumsum()
+    ep = []
+    for _, idx in o[o].groupby(grp[o]).groups.items():
+        i0 = daily.index.get_loc(idx[0]) - 1
+        i1 = daily.index.get_loc(idx[-1])
+        rs = daily[V2].iloc[i1] / daily[V2].iloc[i0] - 1
+        rx = daily[V2X].iloc[i1] / daily[V2X].iloc[i0] - 1
+        rb = daily[BH].iloc[i1] / daily[BH].iloc[i0] - 1
+        ep.append((idx[0], idx[-1], (idx[-1] - idx[0]).days // 7 + 1, rb, rx, rs))
+    et = [["#", "Dal", "Al", "Settimane", "Asset 1", "Con XEON", "Allo scoperto"]]
+    est = []
+    for i, e in enumerate(ep, 1):
+        et.append([str(i), it_date(e[0]), it_date(e[1]), str(e[2]), pct(e[3]), pct(e[4]), pct(e[5])])
+        est.append(("TEXTCOLOR", (6, i), (6, i), colors.HexColor("#1a7f37" if e[5] > 0 else "#c62828")))
+    win = sum(e[5] > 0 for e in ep)
+    story += [P("Come è andato ogni periodo allo scoperto", "h2"),
+              P(f"Ogni riga è un periodo in cui la strategia era fuori dall'Asset 1. Lo scoperto ha guadagnato in "
+                f"<b>{win} periodi su {len(ep)}</b>. Il guadagno viene soprattutto dai grandi ribassi "
+                "(2008, fine 2018, 2020, 2022, 2025); nei falsi allarmi lo scoperto perde un po'."),
+              Spacer(1, 4)]
+    t = tbl(et, [W * .06, W * .15, W * .15, W * .12, W * .16, W * .16, W * .2])
+    t.setStyle(TableStyle(est))
+    story += [t, Spacer(1, 4),
+              P("Il periodo comprende la variazione del giorno di uscita (dalla chiusura precedente all'apertura). "
+                "\"Asset 1\" = cosa sarebbe successo restando investiti.", "small")]
+    story.append(PageBreak())
 
 # Pag 7: composizione storica top 7
 story += [P("I primi 7 titoli di VUG anno per anno", "h2"),
@@ -352,6 +419,12 @@ notes = [
     "Dividendi reinvestiti.",
     "<b>Costi.</b> Nessuna commissione, nessuno spread, nessuna tassa. Con 56 cambi di posizione in "
     "20 anni l'impatto è contenuto ma reale.",
+] + ([
+    "<b>Scoperto.</b> Quando si esce si vende allo scoperto ogni componente dell'Asset 1 con i pesi di "
+    "partenza, per un totale pari al 100% del capitale. Il capitale resta in XEON come garanzia; l'incasso "
+    "della vendita allo scoperto non rende interessi. I dividendi dei titoli venduti allo scoperto sono a "
+    "carico del portafoglio. Durante lo scoperto i pesi non vengono ribilanciati.",
+] if SHORT else []) + [
     "<b>Primi 7 titoli di VUG.</b> Per ogni anno si usano i 7 titoli più grandi del fondo Vanguard "
     "Growth Index (VUG) al 31 dicembre precedente, presi dai report annuali ufficiali depositati alla SEC. "
     "Pesi uguali (1,43% ciascuno), aggiornati al ribilanciamento di inizio anno o al primo rientro.",
@@ -364,18 +437,28 @@ for n in notes:
     story += [P(n), Spacer(1, 5)]
 story += [Spacer(1, 6), P("Limiti da tenere presenti", "h2")]
 lim = [
-    "I 7 titoli di VUG pesano in modo uguale (1,43% ciascuno), non in proporzione alla loro dimensione. "
-    f"Usando l'intero ETF VUG il CAGR sarebbe {pct0(summ.loc[V2V, 'CAGR'])} invece di {pct0(s2['CAGR'])}.",
+    "I 7 titoli di VUG pesano in modo uguale (1,43% ciascuno), non in proporzione alla loro dimensione."
+    + ("" if SHORT else f" Usando l'intero ETF VUG il CAGR sarebbe {pct0(summ.loc[V2V, 'CAGR'])} "
+                        f"invece di {pct0(s2['CAGR'])}."),
     f"Il 3% in Bitcoin pesa molto in alcuni anni (2017: {pct(R['annual'].loc[2017, V2])} di portafoglio).",
     "Le soglie 0,95 / 1,05 sono state scelte guardando i risultati passati tra alcune alternative "
     "(1; 1,05/0,95; 1,1/0,9; 0,9/1,1). Le differenze tra le versioni sono piccole, ma il risultato "
     "migliore nel passato non garantisce di esserlo anche in futuro.",
     "Il flag S5TH storico è quello inserito nel file.",
-]
+] + ([
+    "Il backtest non considera il costo del prestito dei titoli venduti allo scoperto, che per il Bitcoin "
+    "può essere alto.",
+    "Con lo scoperto la perdita non ha un limite: se la borsa sale molto mentre si è fuori, si perde. "
+    f"Lo scoperto ha perso in {len(ep) - win} periodi su {len(ep)}; il peggiore è stato "
+    f"{pct(min(e[5] for e in ep))}.",
+    "In pratica, da un conto italiano lo scoperto si fa di solito con futures (per esempio sul Nasdaq 100), "
+    "CFD o ETF short, ciascuno con costi e rischi propri. Non per tutte le componenti (per esempio i 7 "
+    "titoli di VUG o il Bitcoin) è facile trovare uno strumento adatto.",
+] if SHORT else [])
 for n in lim:
     story += [P("• " + n), Spacer(1, 4)]
 
 doc.build(story, onFirstPage=footer, onLaterPages=footer)
 for p in img.values():
     p.unlink()
-print("ok", OUT / "Report_Backtest_V2.pdf")
+print("ok", OUT / PDF)

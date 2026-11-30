@@ -13,7 +13,7 @@ Nel backtest, dal giugno 2006 al novembre 2026, in euro:
 | 100 € diventano | **2.627 €** | 1.632 € |
 
 Il report completo, con grafici e tabelle, è in
-[`output/Report_Backtest_V2.pdf`](output/Report_Backtest_V2.pdf).
+[`output/Report_Backtest_Completo.pdf`](output/Report_Backtest_Completo.pdf).
 
 > Questi sono risultati simulati sul passato, senza costi né tasse. Non garantiscono i
 > risultati futuri e non sono una consulenza finanziaria.
@@ -214,18 +214,18 @@ XEON, se sei DENTRO vanno nell'Asset 1 con i pesi di partenza. Così li usi anch
 
 | File | Contenuto |
 |---|---|
-| [`output/Report_Backtest_V2.pdf`](output/Report_Backtest_V2.pdf) | report con grafici, tabelle ed elenco delle operazioni |
+| [`output/Report_Backtest_Completo.pdf`](output/Report_Backtest_Completo.pdf) | report unico con V1, V2 e V2 con scoperto: grafici, tabelle ed elenco delle operazioni |
 | [`output/Backtest_CDX_S5TH.xlsx`](output/Backtest_CDX_S5TH.xlsx) | tutti i numeri del backtest, comprese le varianti provate |
 | [`vug_top7_storici.csv`](vug_top7_storici.csv) | i primi 7 titoli di VUG anno per anno, dai report Vanguard alla SEC |
 | `backtest_cdx_s5th.py` | programma che esegue il backtest |
-| `report_pdf_v2.py` | programma che crea il PDF |
+| `report_pdf_completo.py` | programma che crea il PDF |
 
 Per rifare il backtest con dati aggiornati:
 
 ```bash
 pip install -r requirements.txt
 python backtest_cdx_s5th.py Analisi_del_VIX_e_CDX.xlsx CARTELLA_PREZZI output
-python report_pdf_v2.py output
+python report_pdf_completo.py output
 ```
 
 `CARTELLA_PREZZI` deve contenere i prezzi giornalieri scaricati da Yahoo Finance (un file JSON per

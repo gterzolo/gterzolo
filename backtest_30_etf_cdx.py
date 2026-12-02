@@ -1,4 +1,7 @@
-"""Strategia CDX Z-score + S5TH applicata a ciascuno dei 30 principali ETF USA.
+"""Strategia CDX Z-score + S5TH applicata a ciascuno di 30 ETF.
+
+Due liste: "usa" (30 principali ETF USA) e "intl" (30 principali ETF quotati
+in Europa, Giappone e Australia).
 
 Per ogni ETF si usa lo stesso meccanismo del backtest principale, ma al posto
 dell'Asset 1 c'è il singolo ETF:
@@ -10,10 +13,10 @@ Versioni:
   V1  esce con Z > 1,      rientra con Z <= 1
   V2  esce con Z >= 0,95,  rientra con Z <= 1,05
   V3  esce con Z > 1,05,   rientra con Z < 0,95   (zona neutra)
-Tutto in EUR (ETF convertiti con EURUSD), dividendi reinvestiti, niente costi né tasse.
+Tutto in EUR (ETF convertiti dalla valuta di quotazione), dividendi reinvestiti, niente costi né tasse.
 Ribilanciamento 50/50 al primo lunedì dell'anno quando si è a METÀ.
 
-Uso: python backtest_30_etf_cdx.py FILE.xlsx PRICE_DIR OUT_DIR
+Uso: python backtest_30_etf_cdx.py FILE.xlsx PRICE_DIR OUT_DIR [usa|intl]
 (PRICE_DIR: JSON Yahoo già scaricati + eonia.csv; i JSON mancanti vengono scaricati)
 """
 import json
@@ -21,6 +24,7 @@ import sys
 import time
 from pathlib import Path
 
+import numpy as np
 import openpyxl
 import pandas as pd
 import requests
@@ -29,7 +33,46 @@ from backtest_30_etf import ETF
 
 XLSX, PXDIR, OUT = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
 OUT.mkdir(parents=True, exist_ok=True)
-INIZIO_COMUNE = pd.Timestamp("2013-06-04")  # dal giorno in cui esistono tutti e 30
+LISTA = sys.argv[4] if len(sys.argv) > 4 else "usa"
+
+ETF_INTL = {
+    # Europa (Xetra, Euronext, Londra)
+    "SXR8.DE": "iShares Core S&P 500 (CSPX)",
+    "EUNL.DE": "iShares Core MSCI World (IWDA)",
+    "VWRL.AS": "Vanguard FTSE All-World",
+    "VUSA.AS": "Vanguard S&P 500",
+    "CW8.PA": "Amundi MSCI World",
+    "XDWD.DE": "Xtrackers MSCI World",
+    "IUSQ.DE": "iShares MSCI ACWI",
+    "IS3N.DE": "iShares Core MSCI EM IMI",
+    "SXRV.DE": "iShares Nasdaq 100",
+    "EUNK.DE": "iShares Core MSCI Europe",
+    "EXSA.DE": "iShares Stoxx Europe 600",
+    "EXW1.DE": "iShares Core Euro Stoxx 50",
+    "EXS1.DE": "iShares Core DAX",
+    "ISF.L": "iShares Core FTSE 100",
+    # Giappone (Tokyo)
+    "1306.T": "Nomura NEXT FUNDS TOPIX",
+    "1305.T": "iFreeETF TOPIX",
+    "1348.T": "MAXIS TOPIX",
+    "1475.T": "iShares Core TOPIX",
+    "1321.T": "Nomura NEXT FUNDS Nikkei 225",
+    "1330.T": "Amova (Nikko) Nikkei 225",
+    "1320.T": "iFreeETF Nikkei 225",
+    "1346.T": "MAXIS Nikkei 225",
+    # Australia (ASX)
+    "VAS.AX": "Vanguard Australian Shares (ASX 300)",
+    "STW.AX": "SPDR S&P/ASX 200",
+    "IOZ.AX": "iShares Core S&P/ASX 200",
+    "A200.AX": "BetaShares Australia 200",
+    "IVV.AX": "iShares S&P 500 (AUD)",
+    "VTS.AX": "Vanguard US Total Market (AUD)",
+    "VGS.AX": "Vanguard MSCI International Shares",
+    "NDQ.AX": "BetaShares Nasdaq 100 (AUD)",
+}
+if LISTA == "intl":
+    ETF = ETF_INTL
+FILE_OUT = {"usa": "Backtest_30_ETF_CDX.xlsx", "intl": "Backtest_30_ETF_Intl_CDX.xlsx"}[LISTA]
 
 VERSIONI = {
     "V1": (lambda z: z <= 1, lambda z: z > 1),
@@ -39,7 +82,7 @@ VERSIONI = {
 
 
 # ---------------------------------------------------------------- prezzi
-def yahoo(t):
+def yahoo(t, pulisci=False):
     f = PXDIR / f"{t}.json"
     if not f.exists():
         r = requests.get(f"https://query1.finance.yahoo.com/v8/finance/chart/{t}",
@@ -50,19 +93,70 @@ def yahoo(t):
         f.write_text(r.text)
     r = json.load(open(f))["chart"]["result"][0]
     q, adj = r["indicators"]["quote"][0], r["indicators"]["adjclose"][0]["adjclose"]
-    idx = pd.to_datetime(r["timestamp"], unit="s").normalize()
+    # data locale della borsa (Sydney e Tokyo sono avanti rispetto a UTC)
+    tz = r["meta"].get("exchangeTimezoneName", "UTC")
+    idx = pd.to_datetime(r["timestamp"], unit="s", utc=True).tz_convert(tz).tz_localize(None).normalize()
     df = pd.DataFrame({"open": q["open"], "close": q["close"], "adj": adj}, index=idx)
-    df = df[~df.index.duplicated(keep="last")].dropna()
-    k = df["adj"] / df["close"]
-    return pd.DataFrame({"o": df["open"] * k, "c": df["adj"]})
+    df = df[~df.index.duplicated(keep="last")]
+    if pulisci:
+        out = pulito(df, r.get("events", {}).get("dividends", {}), tz)
+    else:
+        df = df.dropna()
+        k = df["adj"] / df["close"]
+        out = pd.DataFrame({"o": df["open"] * k, "c": df["adj"]})
+    out.attrs["valuta"] = r["meta"].get("currency", "USD")
+    return out
 
 
-fx = yahoo("EURUSD=X")
+def pulito(df, dividendi, tz, salto=0.20, finestra=5):
+    """Serie total return ricostruita da chiusure + dividendi, con pulizia degli errori Yahoo.
+
+    Per i listini non USA la chiusura rettificata di Yahoo è spesso sbagliata
+    (valori negativi, frazionamenti applicati male). Qui:
+      - si scartano chiusure mancanti o <= 0;
+      - i dividendi si reinvestono alla chiusura del giorno di stacco (ignorati se > 10% del prezzo);
+      - un movimento giornaliero oltre il 20% che si annulla entro 5 giorni è un prezzo
+        errato (picco): si azzera; se non si annulla è un frazionamento non registrato:
+        si azzera solo quel giorno;
+      - un'apertura mancante o lontana più del 15% dalla chiusura si sostituisce con
+        la chiusura precedente.
+    """
+    df = df[(df["close"] > 0)].dropna(subset=["close"]).copy()
+    div = pd.Series({pd.Timestamp(int(k), unit="s", tz="UTC").tz_convert(tz).tz_localize(None).normalize():
+                     v["amount"] for k, v in dividendi.items()}, dtype=float)
+    div = div.groupby(level=0).sum().reindex(df.index).fillna(0)
+    c = df["close"]
+    div = div.where(div < 0.10 * c, 0)
+    lr = np.log((c + div) / c.shift(1)).fillna(0).to_numpy().copy()
+    i = 1
+    while i < len(lr):
+        if abs(lr[i]) > np.log(1 + salto):
+            cum = np.cumsum(lr[i:i + finestra + 1])
+            back = np.where(np.abs(cum) < np.log(1.10))[0]
+            if len(back):
+                lr[i:i + back[0] + 1] = 0
+                i += back[0] + 1
+                continue
+            lr[i] = 0
+        i += 1
+    tr = pd.Series(100 * np.exp(np.cumsum(lr)), index=c.index)
+    o = df["open"]
+    ok = (o > 0) & ((o / c - 1).abs() < 0.15)
+    rapp = (o / c).where(ok)
+    # dove l'apertura non è affidabile: chiusura precedente del total return
+    op = (tr * rapp).fillna(tr.shift(1)).fillna(tr)
+    return pd.DataFrame({"o": op, "c": tr})
 
 
 def to_eur(df):
-    f = fx.reindex(df.index).ffill()
-    return pd.DataFrame({"o": df["o"] / f["o"], "c": df["c"] / f["c"]}).dropna()
+    """Converte in EUR usando la valuta di quotazione indicata da Yahoo."""
+    val = df.attrs.get("valuta", "USD")
+    if val == "EUR":
+        return df.dropna()
+    scala = 100.0 if val in ("GBp", "GBX") else 1.0  # Londra quota in pence
+    f = yahoo("EUR" + ("GBP" if scala == 100 else val) + "=X")  # unità di valuta per 1 EUR
+    f = f.reindex(df.index).ffill()
+    return pd.DataFrame({"o": df["o"] / scala / f["o"], "c": df["c"] / scala / f["c"]}).dropna()
 
 
 def splice(old, new, start):
@@ -109,7 +203,7 @@ def simula(etf, st, short, inizio):
     """NAV giornaliero (base 100) di un ETF gestito con la sequenza di stati st."""
     cal = etf.index.union(XEON.index)
     cal = cal[(cal >= max(inizio, etf.index[0], st.index[0]))]
-    CL = pd.DataFrame({"E": etf["c"], "X": XEON["c"]}).reindex(cal.union(etf.index)).ffill().reindex(cal)
+    CL = pd.DataFrame({"E": etf["c"], "X": XEON["c"]}).sort_index().ffill().reindex(cal)
     OP = pd.DataFrame({"E": etf["o"], "X": XEON["o"]}).reindex(cal).fillna(CL.shift(1)).fillna(CL)
     da_fare = st[st.ne(st.shift())]  # solo i cambi di stato
     prima = st[st.index <= cal[0]]
@@ -153,12 +247,13 @@ def tabella(prezzi, inizio):
 
 
 def main():
-    prezzi = {t: to_eur(yahoo(t)) for t in ETF}
+    prezzi = {t: to_eur(yahoo(t, pulisci=LISTA == "intl")) for t in ETF}
     completo = tabella(prezzi, pd.Timestamp("2006-01-01"))
-    comune = tabella(prezzi, INIZIO_COMUNE)
+    inizio_comune = max(p.index[0] for p in prezzi.values())  # quando esistono tutti
+    comune = tabella(prezzi, inizio_comune)
     pct = [c for c in completo.columns if "CAGR" in c or "DD" in c]
-    with pd.ExcelWriter(OUT / "Backtest_30_ETF_CDX.xlsx", engine="openpyxl") as xw:
-        for nome, df in (("Dal 2006", completo), ("Dal 2013 (comune)", comune)):
+    with pd.ExcelWriter(OUT / FILE_OUT, engine="openpyxl") as xw:
+        for nome, df in (("Storico completo", completo), (f"Dal {inizio_comune.year} (comune)", comune)):
             df.to_excel(xw, sheet_name=nome)
             sh = xw.sheets[nome]
             for j, col in enumerate(df.columns, start=2):
@@ -167,10 +262,10 @@ def main():
                     for i in range(2, len(df) + 2):
                         sh.cell(i, j).number_format = "0.0%"
             sh.freeze_panes = "C2"
-    completo.to_pickle(OUT / "etf30_cdx_2006.pkl")
-    comune.to_pickle(OUT / "etf30_cdx_2013.pkl")
+    completo.to_pickle(OUT / f"etf30_cdx_{LISTA}_completo.pkl")
+    comune.to_pickle(OUT / f"etf30_cdx_{LISTA}_comune.pkl")
     pd.set_option("display.width", 250)
-    for nome, df in (("DAL 2006", completo), ("DAL 2013", comune)):
+    for nome, df in (("STORICO COMPLETO", completo), (f"DAL {inizio_comune.date()}", comune)):
         print(f"\n{nome}\n" + df[pct].map(lambda x: f"{x:.1%}").to_string())
 
 

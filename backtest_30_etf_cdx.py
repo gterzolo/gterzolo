@@ -17,7 +17,7 @@ Versioni:
 Tutto in EUR (ETF convertiti dalla valuta di quotazione), dividendi reinvestiti, niente costi né tasse.
 Ribilanciamento 50/50 al primo lunedì dell'anno quando si è a METÀ.
 
-Uso: python backtest_30_etf_cdx.py FILE.xlsx PRICE_DIR OUT_DIR [usa|intl|estero]
+Uso: python backtest_30_etf_cdx.py FILE.xlsx PRICE_DIR OUT_DIR [usa|intl|estero|brk]
 (PRICE_DIR: JSON Yahoo già scaricati + eonia.csv; i JSON mancanti vengono scaricati)
 """
 import json
@@ -106,9 +106,11 @@ ETF_ESTERO = {
     "^AXJO": "Indice S&P/ASX 200 (Australia)",
     "^AORD": "Indice All Ordinaries (Australia)",
 }
-ETF = {"usa": ETF, "intl": ETF_INTL, "estero": ETF_ESTERO}[LISTA]
+ETF = {"usa": ETF, "intl": ETF_INTL, "estero": ETF_ESTERO,
+       "brk": {"BRK-B": "Berkshire Hathaway B", "SPY": "SPDR S&P 500 (confronto)"}}[LISTA]
 FILE_OUT = {"usa": "Backtest_30_ETF_CDX.xlsx", "intl": "Backtest_30_ETF_Intl_CDX.xlsx",
-            "estero": "Backtest_30_Europa_Giappone_Australia_CDX.xlsx"}[LISTA]
+            "estero": "Backtest_30_Europa_Giappone_Australia_CDX.xlsx",
+            "brk": "Backtest_Berkshire_CDX.xlsx"}[LISTA]
 
 VERSIONI = {
     "V1": (lambda z: z <= 1, lambda z: z > 1),

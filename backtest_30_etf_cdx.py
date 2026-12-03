@@ -1,7 +1,8 @@
 """Strategia CDX Z-score + S5TH applicata a ciascuno di 30 ETF.
 
-Due liste: "usa" (30 principali ETF USA) e "intl" (30 principali ETF quotati
-in Europa, Giappone e Australia).
+Tre liste: "usa" (30 principali ETF USA), "intl" (30 principali ETF quotati
+in Europa, Giappone e Australia) ed "estero" (ETF quotati negli USA e indici
+di borsa su azioni europee, giapponesi e australiane, tutti con storico dal 2006).
 
 Per ogni ETF si usa lo stesso meccanismo del backtest principale, ma al posto
 dell'Asset 1 c'è il singolo ETF:
@@ -16,7 +17,7 @@ Versioni:
 Tutto in EUR (ETF convertiti dalla valuta di quotazione), dividendi reinvestiti, niente costi né tasse.
 Ribilanciamento 50/50 al primo lunedì dell'anno quando si è a METÀ.
 
-Uso: python backtest_30_etf_cdx.py FILE.xlsx PRICE_DIR OUT_DIR [usa|intl]
+Uso: python backtest_30_etf_cdx.py FILE.xlsx PRICE_DIR OUT_DIR [usa|intl|estero]
 (PRICE_DIR: JSON Yahoo già scaricati + eonia.csv; i JSON mancanti vengono scaricati)
 """
 import json
@@ -70,9 +71,44 @@ ETF_INTL = {
     "VGS.AX": "Vanguard MSCI International Shares",
     "NDQ.AX": "BetaShares Nasdaq 100 (AUD)",
 }
-if LISTA == "intl":
-    ETF = ETF_INTL
-FILE_OUT = {"usa": "Backtest_30_ETF_CDX.xlsx", "intl": "Backtest_30_ETF_Intl_CDX.xlsx"}[LISTA]
+# Azioni di Europa, Giappone e Australia con storico dal 2006: ETF quotati negli USA
+# (dividendi reinvestiti) e indici di borsa locali (solo prezzo, tranne il DAX che è
+# un indice "performance" e include i dividendi).
+ETF_ESTERO = {
+    "VGK": "ETF Vanguard FTSE Europe",
+    "IEV": "ETF iShares Europe (S&P Europe 350)",
+    "EZU": "ETF iShares MSCI Eurozone",
+    "FEZ": "ETF SPDR Euro Stoxx 50",
+    "EWG": "ETF iShares MSCI Germania",
+    "EWU": "ETF iShares MSCI Regno Unito",
+    "EWQ": "ETF iShares MSCI Francia",
+    "EWI": "ETF iShares MSCI Italia",
+    "EWP": "ETF iShares MSCI Spagna",
+    "EWL": "ETF iShares MSCI Svizzera",
+    "EWN": "ETF iShares MSCI Olanda",
+    "EWD": "ETF iShares MSCI Svezia",
+    "EWK": "ETF iShares MSCI Belgio",
+    "EWO": "ETF iShares MSCI Austria",
+    "EWJ": "ETF iShares MSCI Giappone",
+    "JPXN": "ETF iShares JPX-Nikkei 400 (Giappone)",
+    "EWA": "ETF iShares MSCI Australia",
+    "VPL": "ETF Vanguard FTSE Pacifico (Giappone+Australia)",
+    "EPP": "ETF iShares MSCI Pacifico escl. Giappone",
+    "^STOXX": "Indice Stoxx Europe 600",
+    "^GDAXI": "Indice DAX (Germania)",
+    "^FTSE": "Indice FTSE 100 (Regno Unito)",
+    "^FCHI": "Indice CAC 40 (Francia)",
+    "FTSEMIB.MI": "Indice FTSE MIB (Italia)",
+    "^IBEX": "Indice IBEX 35 (Spagna)",
+    "^AEX": "Indice AEX (Olanda)",
+    "^SSMI": "Indice SMI (Svizzera)",
+    "^N225": "Indice Nikkei 225 (Giappone)",
+    "^AXJO": "Indice S&P/ASX 200 (Australia)",
+    "^AORD": "Indice All Ordinaries (Australia)",
+}
+ETF = {"usa": ETF, "intl": ETF_INTL, "estero": ETF_ESTERO}[LISTA]
+FILE_OUT = {"usa": "Backtest_30_ETF_CDX.xlsx", "intl": "Backtest_30_ETF_Intl_CDX.xlsx",
+            "estero": "Backtest_30_Europa_Giappone_Australia_CDX.xlsx"}[LISTA]
 
 VERSIONI = {
     "V1": (lambda z: z <= 1, lambda z: z > 1),
@@ -247,7 +283,7 @@ def tabella(prezzi, inizio):
 
 
 def main():
-    prezzi = {t: to_eur(yahoo(t, pulisci=LISTA == "intl")) for t in ETF}
+    prezzi = {t: to_eur(yahoo(t, pulisci=LISTA != "usa")) for t in ETF}
     completo = tabella(prezzi, pd.Timestamp("2006-01-01"))
     inizio_comune = max(p.index[0] for p in prezzi.values())  # quando esistono tutti
     comune = tabella(prezzi, inizio_comune)

@@ -2,3 +2,4 @@ output/results.pkl
 output/Backtest_CDX_S5TH.xlsx
 output/etf30_cdx_*.pkl
 __pycache__/
+output/classifica_mondo.pkl

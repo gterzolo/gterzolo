@@ -90,6 +90,12 @@ foglio(wb.create_sheet("Intervalli"),
        ["N°", "Inizio (come nel file)", "Fine (come nel file)", "Inizio corretto", "Fine corretta",
         "Giorni mancanti (file)", "Giorni lavorativi nell'intervallo", "Conto torna"],
        intervalli, [5, 18, 18, 14, 14, 13, 15, 10], {4: "DD/MM/YYYY", 5: "DD/MM/YYYY"})
+# versione semplice: come il file originale, con le date corrette
+semplice = Workbook()
+foglio(semplice.active, ["N°", "Inizio", "Fine", "Giorni mancanti"],
+       [[r[0], r[3], r[4], r[5]] for r in intervalli], [6, 14, 14, 16], {2: "DD/MM/YYYY", 3: "DD/MM/YYYY"})
+semplice.active.title = "Date mancanti"
+semplice.save(sys.argv[2].replace(".xlsx", "_semplice.xlsx"))
 note = wb.create_sheet("Note")
 for riga in [
     "Fonte: screenshot del file CDS_NA_HY_5Y_2008-2026 (righe dal 2011-02-49 in poi; le righe precedenti non erano visibili).",
